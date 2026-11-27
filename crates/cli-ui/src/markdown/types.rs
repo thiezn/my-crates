@@ -54,6 +54,12 @@ pub enum MarkdownLineKind {
         /// The optional code block language tag.
         language: Option<String>,
     },
+    /// A rendered Mermaid diagram line.
+    Diagram,
+    /// A Markdown table header row.
+    TableHeader,
+    /// A Markdown table body row.
+    TableRow,
     /// A blank line.
     Blank,
 }

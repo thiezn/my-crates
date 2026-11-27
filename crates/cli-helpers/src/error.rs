@@ -174,6 +174,22 @@ impl From<serde_json::Error> for Error {
     }
 }
 
+#[cfg(feature = "output")]
+impl From<cli_ui::Error> for Error {
+    fn from(error: cli_ui::Error) -> Self {
+        match error {
+            cli_ui::Error::InvalidFieldSelector { input, reason } => {
+                Self::InvalidFieldSelector { input, reason }
+            }
+            cli_ui::Error::Io(source) => Self::Io(source),
+            cli_ui::Error::MarkdownFieldsUnsupported => Self::MarkdownFieldsUnsupported,
+            cli_ui::Error::MissingMarkdownRenderer => Self::MissingMarkdownRenderer,
+            cli_ui::Error::Json(source) => Self::Json(source),
+            cli_ui::Error::WriteFile { path, source } => Self::WriteFile { path, source },
+        }
+    }
+}
+
 #[cfg(feature = "config")]
 impl From<toml::ser::Error> for Error {
     fn from(error: toml::ser::Error) -> Self {

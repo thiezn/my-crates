@@ -142,7 +142,8 @@ impl CommandContext {
     #[cfg(feature = "output")]
     pub fn render<T: Serialize>(&mut self, data: &T) -> Result {
         self.output
-            .write(&mut self.stdout, &mut self.stderr, data, None)
+            .write(&mut self.stdout, &mut self.stderr, data, None)?;
+        Ok(())
     }
 
     /// Writes Markdown output using the configured output options.
@@ -157,6 +158,7 @@ impl CommandContext {
         renderer: &dyn Fn(&T) -> String,
     ) -> Result {
         self.output
-            .write(&mut self.stdout, &mut self.stderr, data, Some(renderer))
+            .write(&mut self.stdout, &mut self.stderr, data, Some(renderer))?;
+        Ok(())
     }
 }

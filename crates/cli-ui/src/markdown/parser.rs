@@ -30,6 +30,13 @@ struct LinkState {
 }
 
 #[derive(Debug, Default)]
+struct TableRowState {
+    header: bool,
+    cells: Vec<String>,
+    current_cell: String,
+}
+
+#[derive(Debug, Default)]
 struct ParserState {
     lines: Vec<MarkdownLine>,
     current_line: Option<MarkdownLine>,
@@ -40,6 +47,7 @@ struct ParserState {
     item_state: Option<ItemState>,
     code_block: Option<CodeBlockState>,
     link_stack: Vec<LinkState>,
+    table_row: Option<TableRowState>,
 }
 
 /// Parses Markdown text into a line-oriented document model.
@@ -120,6 +128,9 @@ impl ParserState {
     fn start_tag(&mut self, tag: Tag<'_>) {
         match tag {
             Tag::Paragraph => {}
+            Tag::Table(_) => self.finish_line(),
+            Tag::TableHead => self.start_table_row(true),
+            Tag::TableRow => self.start_table_row(false),
             Tag::Heading { level, .. } => {
                 self.finish_line();
                 self.heading_level = Some(heading_level(level));
@@ -168,6 +179,9 @@ impl ParserState {
                     self.push_blank_line();
                 }
             }
+            TagEnd::TableCell => self.finish_table_cell(),
+            TagEnd::TableHead | TagEnd::TableRow => self.finish_table_row(),
+            TagEnd::Table => self.push_blank_line(),
             TagEnd::Heading(_) => {
                 self.finish_line();
                 self.heading_level = None;
@@ -230,6 +244,11 @@ impl ParserState {
 
         if let Some(link) = self.link_stack.last_mut() {
             link.text.push_str(text);
+        }
+
+        if let Some(row) = &mut self.table_row {
+            row.current_cell.push_str(text);
+            return;
         }
 
         let line = self.ensure_line();
@@ -306,6 +325,24 @@ impl ParserState {
     fn push_code_block(&mut self, code_block: CodeBlockState) {
         let language = code_block.language;
         let code = code_block.content.trim_end_matches('\n');
+        if language
+            .as_deref()
+            .is_some_and(|language| language.eq_ignore_ascii_case("mermaid"))
+            && let Some(diagram) = mermaid_utf8::render_plain(code, None)
+        {
+            for line in diagram.lines() {
+                self.lines.push(MarkdownLine {
+                    kind: MarkdownLineKind::Diagram,
+                    prefix: String::new(),
+                    spans: vec![MarkdownSpan {
+                        text: line.to_string(),
+                        style: MarkdownSpanStyle::default(),
+                    }],
+                });
+            }
+            return;
+        }
+
         if code.is_empty() {
             self.lines.push(MarkdownLine {
                 kind: MarkdownLineKind::CodeBlock {
@@ -338,6 +375,45 @@ impl ParserState {
                 }],
             });
         }
+    }
+
+    fn start_table_row(&mut self, header: bool) {
+        self.finish_line();
+        self.table_row = Some(TableRowState {
+            header,
+            ..TableRowState::default()
+        });
+    }
+
+    fn finish_table_cell(&mut self) {
+        if let Some(row) = &mut self.table_row {
+            row.cells.push(std::mem::take(&mut row.current_cell));
+        }
+    }
+
+    fn finish_table_row(&mut self) {
+        let Some(mut row) = self.table_row.take() else {
+            return;
+        };
+        if !row.current_cell.is_empty() {
+            row.cells.push(row.current_cell);
+        }
+        self.lines.push(MarkdownLine {
+            kind: if row.header {
+                MarkdownLineKind::TableHeader
+            } else {
+                MarkdownLineKind::TableRow
+            },
+            prefix: String::new(),
+            spans: row
+                .cells
+                .into_iter()
+                .map(|text| MarkdownSpan {
+                    text,
+                    style: MarkdownSpanStyle::default(),
+                })
+                .collect(),
+        });
     }
 
     fn next_item_state(&mut self) -> ItemState {
@@ -436,6 +512,38 @@ mod tests {
         ));
         assert_eq!(document.lines[0].prefix, "│ ");
         assert!(document.lines[0].spans[0].style.code);
+    }
+
+    #[test]
+    fn renders_mermaid_fenced_code_blocks() {
+        let document = parse_markdown("```mermaid\ngraph TD\n  A[Start] --> B[End]\n```\n");
+        assert!(
+            document
+                .lines
+                .iter()
+                .any(|line| matches!(line.kind, MarkdownLineKind::Diagram))
+        );
+        let rendered = document
+            .lines
+            .iter()
+            .flat_map(|line| line.spans.iter().map(|span| span.text.as_str()))
+            .collect::<String>();
+        assert!(rendered.contains("Start"));
+        assert!(rendered.contains('▼'));
+    }
+
+    #[test]
+    fn parses_markdown_table_cells_into_rows() {
+        let document = parse_markdown("| Skill | Status |\n| --- | --- |\n| alpha | synced |\n");
+        assert!(matches!(
+            document.lines[0].kind,
+            MarkdownLineKind::TableHeader
+        ));
+        assert_eq!(document.lines[0].spans[0].text, "Skill");
+        assert_eq!(document.lines[0].spans[1].text, "Status");
+        assert!(matches!(document.lines[1].kind, MarkdownLineKind::TableRow));
+        assert_eq!(document.lines[1].spans[0].text, "alpha");
+        assert_eq!(document.lines[1].spans[1].text, "synced");
     }
 
     #[test]

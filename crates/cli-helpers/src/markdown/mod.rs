@@ -1,9 +1,6 @@
-//! Parsed markdown document model and parser.
+//! Parsed Markdown document model and parser.
 
-mod parser;
-mod types;
-
-pub use parser::parse_markdown;
-pub use types::{
+pub use cli_ui::markdown::{
     MarkdownDocument, MarkdownLine, MarkdownLineKind, MarkdownSpan, MarkdownSpanStyle,
+    parse_markdown,
 };

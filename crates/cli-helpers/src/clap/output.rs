@@ -25,7 +25,7 @@ impl OutputArgs {
             options = options.with_output_path(path.clone());
         }
 
-        options.try_with_field_selectors(self.fields.clone())
+        Ok(options.try_with_field_selectors(self.fields.clone())?)
     }
 
     /// Returns the configured output format.

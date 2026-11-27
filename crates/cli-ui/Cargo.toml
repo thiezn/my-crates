@@ -1,0 +1,24 @@
+[package]
+name = "cli-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository = "https://github.com/thiezn/my-crates"
+description = "Reusable terminal UI helpers for Rust CLI applications"
+readme = "README.md"
+
+[features]
+default = []
+output = ["dep:clap", "dep:serde", "dep:serde_json"]
+
+[dependencies]
+clap = { workspace = true, optional = true }
+mermaid-utf8 = { git = "https://github.com/thiezn/mermaid-utf8" }
+pulldown-cmark = "0"
+serde = { version = "1", features = ["derive"], optional = true }
+serde_json = { version = "1", optional = true }
+thiserror = { workspace = true }
+unicode-width = "0.2"
+
+[lints]
+workspace = true
